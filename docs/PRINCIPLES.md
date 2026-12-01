@@ -282,7 +282,10 @@ We haven't done a formal accessibility audit yet. Known gaps:
 
 - `Figure.astro` currently passes `alt=""` to `<Image>` - the actual alt text from the Google Doc isn't threaded through.
 - The dev-mode "image not available" hint is rendered as a styled `<div>`, not announced to screen readers.
-- No automated accessibility tests (e.g. axe-core in CI).
+
+Automated axe-core checks now run against a fixed set of built pages (`tests/a11y/`), with accepted
+violations recorded in `baseline.json`. Readers who find the default typeface hard going can switch
+the reader to OpenDyslexic (`src/components/ReadingFontToggle.astro`, `src/lib/reading-font.ts`).
 
 This principle is stated _aspirationally_ - we want the codebase to follow it, and we know it doesn't fully yet. The audit and remediation are tracked in `docs/ROADMAP.md` "Next". The point of putting the principle here despite the gaps is to prevent future PRs from making the situation worse without a deliberate decision.
 

@@ -5,10 +5,20 @@ import { Icon } from 'astro-icon/components'
 import VersionSelector from '@/components/VersionSelector.astro';
 import DocSearchProvider from '@/components/DocSearchProvider.astro';
 import SearchTrigger from '@/components/SearchTrigger.astro';
+import ReadingFontToggle from '@/components/ReadingFontToggle.astro';
 import { ClientRouter } from 'astro:transitions';
 import LoadingIndicator from 'astro-loading-indicator/component';
 import type { Section, Chapter, Textbook } from '@/textbook-loader';
 import type { OgCard } from '@/lib/og';
+import { READING_FONT_ATTRIBUTE, READING_FONT_STORAGE_KEY } from '@/lib/reading-font';
+// The reader's OpenDyslexic option (src/lib/reading-font.ts). Declaring the
+// faces costs every reader a few hundred bytes of CSS; the font files are only
+// downloaded once the page uses them, which is only when a reader turns it on.
+import '@fontsource/opendyslexic/400.css';
+import '@fontsource/opendyslexic/400-italic.css';
+import '@fontsource/opendyslexic/700.css';
+import '@fontsource/opendyslexic/700-italic.css';
+import openDyslexicRegularUrl from '@fontsource/opendyslexic/files/opendyslexic-latin-400-normal.woff2?url';
 
 interface Breadcrumb {
   text: string;
@@ -52,6 +62,25 @@ const currentChapter = textbook.chapters.find((c: Chapter) => c.number === activ
 		<script is:inline>document.documentElement.classList.add('js')</script>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{/* The reader's saved font, applied before the first paint so the page does
+		    not reflow under them once the scripts load; the preload starts the
+		    download before the stylesheet is parsed. Kept below the charset meta,
+		    which must sit in the first 1024 bytes, and above BaseHead's stylesheet.
+		    A blocked storage throws, and the page stays in the default font. */}
+		<script is:inline define:vars={{ storageKey: READING_FONT_STORAGE_KEY, attribute: READING_FONT_ATTRIBUTE, fontUrl: openDyslexicRegularUrl }}>
+			try {
+				if (localStorage.getItem(storageKey) === 'dyslexic') {
+					document.documentElement.setAttribute(attribute, 'dyslexic');
+					const preload = document.createElement('link');
+					preload.rel = 'preload';
+					preload.as = 'font';
+					preload.type = 'font/woff2';
+					preload.crossOrigin = 'anonymous';
+					preload.href = fontUrl;
+					document.head.appendChild(preload);
+				}
+			} catch {}
+		</script>
 		<BaseHead title={title} description={description} ogCard={ogCard} />
 		<ClientRouter />
 		<LoadingIndicator color="var(--color-brand-600)" height="3px" />
@@ -145,6 +174,10 @@ const currentChapter = textbook.chapters.find((c: Chapter) => c.number === activ
 
                 <div class="grow"></div>
 
+                <ReadingFontToggle
+                    class="shrink-0 flex items-center gap-2 h-9 px-2 xl:px-3 rounded-full text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-800"
+                    labelClass="sr-only xl:not-sr-only"
+                />
                 <SearchTrigger class="xl:hidden p-2 -m-2 text-gray-500 hover:text-gray-700">
                     <Icon name="tabler:search" class="size-5" />
                 </SearchTrigger>
@@ -358,6 +391,11 @@ const currentChapter = textbook.chapters.find((c: Chapter) => c.number === activ
                 </svg>
             </div>
 
+            <ReadingFontToggle
+                class="flex items-center justify-center w-10 h-10 rounded-lg text-gray-600 active:text-gray-900 shrink-0"
+                iconClass="size-[18px]"
+            />
+
             <!-- Search button -->
             <button
                 type="button"
@@ -387,6 +425,9 @@ import '../lib/reader';
 </script>
 <script>
 import '../lib/word-highlight';
+</script>
+<script>
+import '../lib/reading-font-toggle';
 </script>
 	</body>
 </html>

@@ -138,6 +138,37 @@
   --color-gray-900: #212529;
 }
 
+/* The reader's OpenDyslexic option. `src/lib/reading-font.ts` explains how the
+   attribute gets onto <html>; this only swaps the font tokens it selects.
+
+   Body text follows `--font-sans`, so overriding it on <html> switches every
+   line of the reader page: the prose, footnotes, glossary pop-ups, navigation.
+   The display face is swapped only inside the reading surfaces, so section
+   titles switch but the logo keeps its own lettering. Jost stays second in the
+   stack for any character OpenDyslexic does not draw, and for the moment
+   before its file arrives. Equations are pre-rendered SVG and code keeps the
+   monospace stack, so neither changes. */
+html[data-reading-font='dyslexic'] {
+  --font-sans: 'OpenDyslexic', 'Jost Variable', sans-serif;
+}
+
+html[data-reading-font='dyslexic'] :is(#reader-content, #mobile-layout) {
+  --font-display: 'OpenDyslexic', 'Jost Variable', sans-serif;
+}
+
+/* The toggle's pressed look comes from the same attribute, not from
+   `aria-pressed`, so it is right in the first paint rather than once the
+   toggle script runs. The script keeps `aria-pressed` in step for assistive
+   technology. The ring is the cue that does not depend on telling colours
+   apart: the tinted fill alone is barely distinguishable from white. */
+html[data-reading-font='dyslexic'] [data-reading-font-toggle] {
+  @apply bg-brand-50 text-brand-700 ring-1 ring-brand-600 ring-inset;
+}
+
+html[data-reading-font='dyslexic'] [data-reading-font-toggle]:hover {
+  @apply bg-brand-100 text-brand-800;
+}
+
 /* Word-by-word audio highlighting.
 
    A narrated section wraps roughly five thousand words in their own spans.

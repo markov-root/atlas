@@ -140,34 +140,7 @@ describe('axe-core accessibility scan', () => {
       const page: Page = await context.newPage();
       try {
         await page.goto(BASE_URL + path, { waitUntil: 'domcontentloaded', timeout: 15_000 });
-
-        const results = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
-          .analyze();
-
-        const currentRuleIds = [...new Set(results.violations.map((v) => v.id))].sort();
-        const { global: globalBase, violations } = readBaseline();
-        const labelBase = violations[label] ?? [];
-        const newViolations = currentRuleIds.filter(
-          (id) => !globalBase.includes(id) && !labelBase.includes(id),
-        );
-
-        if (newViolations.length > 0) {
-          const detail = newViolations
-            .map((id) => {
-              const v = results.violations.find((x) => x.id === id)!;
-              const sample = v.nodes[0]?.html?.slice(0, 200) ?? '';
-              return `  - ${id}: ${v.description}\n    Sample: ${sample}`;
-            })
-            .join('\n');
-          console.error(
-            `\nNew accessibility violations on ${label} (${path}):\n${detail}\n` +
-              `\nAll current rule IDs for this page: ${JSON.stringify(currentRuleIds)}\n` +
-              `If these are expected, add the new IDs to baseline.json under "violations.${label}" (or "global" if they appear on every page).`,
-          );
-        }
-
-        expect(newViolations, `New a11y violations on ${label} (${path})`).toEqual([]);
+        await expectNoNewViolations(page, path, label);
       } finally {
         await page.close();
         await context.close();
@@ -175,4 +148,223 @@ describe('axe-core accessibility scan', () => {
     },
     30_000,
   );
+
+  // The OpenDyslexic option is an accessibility feature in its own right, so
+  // its behaviour is checked here against the real built reader. If these
+  // fail, a reader who needs the font loses it on reload, on the next page,
+  // or loses their place in the text when they switch.
+  describe('reading font toggle', () => {
+    const STORAGE_KEY = 'atlas-reading-font';
+
+    // The saved font must be on <html> before the bundled scripts run, or the
+    // page paints in Jost and reflows under the reader on every page load.
+    // Blocking the bundles proves the inline <head> script alone applies it.
+    it.skipIf(!CHAPTER_URL)(
+      'applies a saved OpenDyslexic choice before any bundled script runs',
+      async () => {
+        if (!browser) throw new Error('browser not initialised');
+        const context = await browser.newContext();
+        await context.addInitScript(
+          (key) => localStorage.setItem(key, 'dyslexic'),
+          STORAGE_KEY,
+        );
+        const page = await context.newPage();
+        await page.route('**/_astro/*.js', (route) => route.abort());
+        try {
+          await page.goto(BASE_URL + CHAPTER_URL, { waitUntil: 'load', timeout: 15_000 });
+          const state = await page.evaluate(() => ({
+            attribute: document.documentElement.getAttribute('data-reading-font'),
+            font: getComputedStyle(document.querySelector('[data-chapter-article] p')!).fontFamily,
+            preload: document.querySelector<HTMLLinkElement>('link[rel="preload"][as="font"]')
+              ?.href,
+          }));
+          expect(state.attribute).toBe('dyslexic');
+          expect(state.font).toMatch(/^"?OpenDyslexic/);
+          // The preloaded URL must be the file the stylesheet asks for, or the
+          // reader downloads the font twice.
+          expect(state.preload, 'the saved font is preloaded').toBeTruthy();
+          const response = await page.request.get(state.preload!);
+          expect(response.status()).toBe(200);
+          await page.unroute('**/_astro/*.js');
+          await page.reload({ waitUntil: 'load' });
+          const loaded = await page.evaluate(async () => {
+            await document.fonts.ready;
+            return performance
+              .getEntriesByType('resource')
+              .filter((entry) => /opendyslexic-latin-400-normal/.test(entry.name))
+              .map((entry) => entry.name);
+          });
+          // Raw count, not distinct URLs: a preload whose credentials mode
+          // does not match the stylesheet's fetch is not reused, and the same
+          // URL is fetched a second time.
+          expect(loaded.length, 'one regular OpenDyslexic download, not two').toBe(1);
+        } finally {
+          await page.close();
+          await context.close();
+        }
+      },
+      30_000,
+    );
+
+    // The whole journey a reader takes: turn it on, keep reading in place,
+    // follow a link to the next section, turn it off. Each step is a way the
+    // font has been lost or the page has jumped in a naive implementation.
+    it.skipIf(!CHAPTER_URL)(
+      'switches on, keeps the reader in place, survives navigation, and switches off',
+      async () => {
+        if (!browser) throw new Error('browser not initialised');
+        const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const page = await context.newPage();
+        const toggle = page.locator('[data-reading-font-toggle]:visible');
+        const pressedStates = () =>
+          page.$$eval('[data-reading-font-toggle]', (buttons) =>
+            buttons.map((button) => button.getAttribute('aria-pressed')),
+          );
+        try {
+          await page.goto(BASE_URL + CHAPTER_URL, { waitUntil: 'load', timeout: 15_000 });
+          await page.waitForFunction(() => document.fonts.status === 'loaded');
+          expect(await toggle.getAttribute('aria-pressed')).toBe('false');
+
+          // Scroll a paragraph from the middle of the section to the top of the
+          // screen. Its top just inside the viewport makes it the first block
+          // that starts on screen, which is the block the toggle holds,
+          // whatever the paragraphs around it look like.
+          const before = await page.evaluate(() => {
+            const paragraphs = document.querySelectorAll('#reader-content [data-chapter-article] p');
+            const target = paragraphs[Math.floor(paragraphs.length / 2)] as HTMLElement;
+            target.dataset.testAnchor = '';
+            window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 1, behavior: 'instant' });
+            return target.getBoundingClientRect().top;
+          });
+
+          await toggle.click();
+          await page.waitForFunction(
+            () => document.documentElement.getAttribute('data-reading-font') === 'dyslexic',
+          );
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(200);
+
+          expect(await pressedStates()).toEqual(['true', 'true']);
+          expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBe(
+            'dyslexic',
+          );
+          const after = await page.evaluate(() => ({
+            font: getComputedStyle(document.querySelector('[data-test-anchor]')!).fontFamily,
+            top: document.querySelector('[data-test-anchor]')!.getBoundingClientRect().top,
+            loaded: document.fonts.check('1em OpenDyslexic'),
+          }));
+          expect(after.font).toMatch(/^"?OpenDyslexic/);
+          expect(after.loaded).toBe(true);
+          expect(
+            Math.abs(after.top - before),
+            'the paragraph being read stays where it was on screen',
+          ).toBeLessThanOrEqual(2);
+
+          // With the font on, the page must not pick up violations the
+          // default font does not have.
+          await expectNoNewViolations(page, CHAPTER_URL!, 'chapter-section');
+
+          // Astro's client-side navigation replaces every attribute on <html>.
+          // The marker shows the page was swapped rather than reloaded, so the
+          // re-apply path is the one under test.
+          await page.evaluate(() => ((window as unknown as { __swap: boolean }).__swap = true));
+          const from = page.url();
+          await page.locator('#reader-content nav a', { hasText: 'Next' }).click();
+          await page.waitForURL((url) => url.href !== from);
+          await page.waitForFunction(() => document.querySelector('[data-chapter-article]'));
+          expect(
+            await page.evaluate(() => (window as unknown as { __swap?: boolean }).__swap),
+            'navigation was a client-side swap',
+          ).toBe(true);
+          expect(
+            await page.evaluate(() => document.documentElement.getAttribute('data-reading-font')),
+          ).toBe('dyslexic');
+          expect(await pressedStates()).toEqual(['true', 'true']);
+          // The same swap used to drop the `js` class, hiding everything marked
+          // `.if-js`: the section feedback widget vanished after one link.
+          expect(
+            await page.evaluate(
+              () => !!document.querySelector<HTMLElement>('[data-feedback-section]')?.offsetParent,
+            ),
+            'the feedback widget is still shown after a client-side navigation',
+          ).toBe(true);
+
+          await toggle.click();
+          await page.waitForFunction(
+            () => !document.documentElement.hasAttribute('data-reading-font'),
+          );
+          expect(await pressedStates()).toEqual(['false', 'false']);
+          expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBeNull();
+        } finally {
+          await page.close();
+          await context.close();
+        }
+      },
+      60_000,
+    );
+
+    // On a phone the toggle lives in the bottom bar as an icon. It needs a
+    // name a screen reader can announce and must work there too.
+    it.skipIf(!CHAPTER_URL)(
+      'works from the mobile bottom bar with an announced name',
+      async () => {
+        if (!browser) throw new Error('browser not initialised');
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        const page = await context.newPage();
+        try {
+          await page.goto(BASE_URL + CHAPTER_URL, { waitUntil: 'load', timeout: 15_000 });
+          const toggle = page.getByRole('button', { name: 'OpenDyslexic font' }).filter({
+            visible: true,
+          });
+          expect(await toggle.count()).toBe(1);
+          await toggle.click();
+          await page.waitForFunction(
+            () => document.documentElement.getAttribute('data-reading-font') === 'dyslexic',
+          );
+          expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+          const font = await page.evaluate(
+            () =>
+              getComputedStyle(document.querySelector('#mobile-layout [data-chapter-article] p')!)
+                .fontFamily,
+          );
+          expect(font).toMatch(/^"?OpenDyslexic/);
+        } finally {
+          await page.close();
+          await context.close();
+        }
+      },
+      30_000,
+    );
+  });
 });
+
+/** Fails the test if axe finds rule IDs on this page that the baseline does not accept. */
+async function expectNoNewViolations(page: Page, path: string, label: string): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
+    .analyze();
+
+  const currentRuleIds = [...new Set(results.violations.map((v) => v.id))].sort();
+  const { global: globalBase, violations } = readBaseline();
+  const labelBase = violations[label] ?? [];
+  const newViolations = currentRuleIds.filter(
+    (id) => !globalBase.includes(id) && !labelBase.includes(id),
+  );
+
+  if (newViolations.length > 0) {
+    const detail = newViolations
+      .map((id) => {
+        const v = results.violations.find((x) => x.id === id)!;
+        const sample = v.nodes[0]?.html?.slice(0, 200) ?? '';
+        return `  - ${id}: ${v.description}\n    Sample: ${sample}`;
+      })
+      .join('\n');
+    console.error(
+      `\nNew accessibility violations on ${label} (${path}):\n${detail}\n` +
+        `\nAll current rule IDs for this page: ${JSON.stringify(currentRuleIds)}\n` +
+        `If these are expected, add the new IDs to baseline.json under "violations.${label}" (or "global" if they appear on every page).`,
+    );
+  }
+
+  expect(newViolations, `New a11y violations on ${label} (${path})`).toEqual([]);
+}

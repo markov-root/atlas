@@ -258,6 +258,7 @@ Common icons (each in use today - verified across `src/components/`, `src/layout
 - `tabler:clock` - Time/duration (chapter/read pages)
 - `tabler:thumb-up` / `tabler:thumb-down` - Feedback (`SectionFeedback.astro`)
 - `tabler:search` - Search triggers (`Header.astro`, `AlgoliaSearch.astro`)
+- `tabler:letter-case` - The reader's OpenDyslexic font toggle (`ReadingFontToggle.astro`)
 - `cib:github`, `cib:youtube` - Social links (`Footer.astro`)
 
 ### Components
@@ -355,6 +356,16 @@ the current version)
 
 ```astro
 <VersionSelector variant="light" currentVersion="v1" />
+```
+
+**ReadingFontToggle** - Switches the reader's text to OpenDyslexic and back (`class`, `labelClass`,
+`iconClass`). `Reader.astro` renders one in the desktop navbar (label shown from `xl`) and an
+icon-only one in the mobile bottom bar. The pressed look (`bg-brand-50 text-brand-700` with a `ring-brand-600` ring) is drawn in
+`global.css` from the `data-reading-font` attribute on `<html>`, so it is right in the first paint;
+`src/lib/reading-font-toggle.ts` keeps `aria-pressed` in step.
+
+```astro
+<ReadingFontToggle class="flex items-center gap-2 h-9 px-3 rounded-full text-sm text-gray-600" labelClass="sr-only xl:not-sr-only" />
 ```
 
 **CTAArrow** - Circular arrow button for CTAs (`direction="up-right|down|right"`)
