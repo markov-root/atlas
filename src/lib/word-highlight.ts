@@ -10,6 +10,7 @@
 
 import { alignWords, parkAnnouncements } from './word-align';
 import { groupSentences } from './sentences';
+import { READING_FONT_CHANGE_EVENT } from './reading-font';
 import {
   FOLLOW_BLOCK_TOP,
   FOLLOW_SCROLL_MS,
@@ -277,7 +278,8 @@ function lineRects(range: Range): DOMRect[] {
 
 /**
  * Position the rules in page coordinates, so scrolling does not move them and
- * only a reflow -- a resize, a font arriving -- needs them recomputed.
+ * only a reflow -- a resize, a font arriving, the reader switching fonts --
+ * needs them recomputed.
  */
 function drawSentenceRule(): void {
   const range = sentenceRange(activeSentence);
@@ -694,6 +696,17 @@ function initWordHighlight(): void {
         }, 200);
       });
       teardown.push(() => clearTimeout(resizeTimer));
+
+      // Switching the reading font re-wraps every line without resizing
+      // anything, and so does a font file arriving afterwards. Each is a
+      // single event rather than a stream, so redraw straight away instead of
+      // leaving the rule stranded for the resize debounce.
+      const onFontReflow = () => {
+        drawSentenceRule();
+        updatePill();
+      };
+      on(document, READING_FONT_CHANGE_EVENT, onFontReflow);
+      on(document.fonts, 'loadingdone', onFontReflow);
 
       let pending = false;
       on(

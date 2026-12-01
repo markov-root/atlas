@@ -49,9 +49,34 @@ let isInDrilldown = false
 let savedScrollPosition = 0
 let mobileSavedScrollPosition = 0
 
+/**
+ * Where the opened note sat on screen, so Back can return the reader to it.
+ * A pixel offset alone goes stale when the hidden section reflows meanwhile,
+ * which switching the reading font does (reading-font-toggle.ts).
+ */
+let drilldownAnchor: { id: string; top: number } | null = null
+
+function visibleNotebox(noteboxId: string): HTMLElement | null {
+  const copies = document.querySelectorAll<HTMLElement>(`[data-notebox-id="${noteboxId}"]`)
+  return Array.from(copies).find((el) => el.offsetParent !== null) ?? null
+}
+
+/** Return to the opened note if it can be found, else to the saved offset. */
+function restoreDrilldownPosition(fallback: number) {
+  const note = drilldownAnchor && visibleNotebox(drilldownAnchor.id)
+  if (note && drilldownAnchor) {
+    window.scrollTo(0, note.getBoundingClientRect().top + window.scrollY - drilldownAnchor.top)
+  } else {
+    window.scrollTo(0, fallback)
+  }
+}
+
 function showNotebox(noteboxId: string) {
   const wrapper = document.querySelector(`[data-notebox-id="${noteboxId}"]`)
   if (!wrapper) return
+
+  const opened = visibleNotebox(noteboxId)
+  drilldownAnchor = opened ? { id: noteboxId, top: opened.getBoundingClientRect().top } : null
 
   const contentDiv = wrapper.querySelector('.notebox-content') as HTMLElement
   const title = contentDiv?.getAttribute('data-notebox-title') || ''
@@ -108,14 +133,14 @@ function hideNotebox() {
     const pos = savedScrollPosition
     drilldownView.classList.add('hidden')
     mainView.classList.remove('hidden')
-    requestAnimationFrame(() => { window.scrollTo(0, pos) })
+    requestAnimationFrame(() => { restoreDrilldownPosition(pos) })
   }
 
   if (mobileMainView && mobileDrilldownView) {
     const pos = mobileSavedScrollPosition
     mobileDrilldownView.classList.add('hidden')
     mobileMainView.classList.remove('hidden')
-    requestAnimationFrame(() => { window.scrollTo(0, pos) })
+    requestAnimationFrame(() => { restoreDrilldownPosition(pos) })
   }
 }
 

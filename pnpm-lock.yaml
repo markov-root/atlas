@@ -26,6 +26,9 @@ importers:
       '@fontsource-variable/jost':
         specifier: ^5.2.8
         version: 5.2.8
+      '@fontsource/opendyslexic':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@fontsource/righteous':
         specifier: ^5.2.7
         version: 5.2.7
@@ -813,6 +816,9 @@ packages:
 
   '@fontsource/jost@5.3.0':
     resolution: {integrity: sha512-lORv5y49hSoLVxjGb0qNuBzXvnaNYI3B94200uGPGJFei8fao6d6LLz2ziWbOZubGfZnibzuT6GVNX8fBw8WQQ==}
+
+  '@fontsource/opendyslexic@5.3.0':
+    resolution: {integrity: sha512-BVYIW/ghc1U2iAghhYTN+GFWiZ3lnCy8Jf2KkZC23aHQHBNcMqKT718zckfqVxRx4qsXJmIMPWvczirRuhmtsg==}
 
   '@fontsource/righteous@5.2.7':
     resolution: {integrity: sha512-u50Zr6cPEmbf5DUsw/NW5kQGgKB45mnFc+N12rFsoDm7pywUaEQmrVcYKPv2+4yo6f+mIDUXb4olZruknMU3QA==}
@@ -4476,6 +4482,8 @@ snapshots:
   '@fontsource-variable/jost@5.2.8': {}
 
   '@fontsource/jost@5.3.0': {}
+
+  '@fontsource/opendyslexic@5.3.0': {}
 
   '@fontsource/righteous@5.2.7': {}
 

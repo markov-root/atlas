@@ -407,6 +407,25 @@ One Astro component per AST node type. `NodeRenderer.astro` is the recursive dis
 
 `Figure.astro` is the one to watch for contributor mode - it uses `import.meta.glob` to look up the image module from `src/assets/uc/`, and short-circuits the `<Image>` tag when the module isn't found. In dev mode it also renders a small italic note explaining the missing asset; in a prerendered build it ships caption-only, silently (see "Failure semantics by stage").
 
+### Reader font option - `src/lib/reading-font.ts`
+
+Readers can switch the reader to OpenDyslexic (`ReadingFontToggle.astro`). The choice is saved in
+`localStorage` under `atlas-reading-font` and applied as `data-reading-font="dyslexic"` on `<html>`,
+which `global.css` reads to override `--font-sans` page-wide and `--font-display` inside the reading
+surfaces (so the logo keeps Righteous). The `@font-face` rules ship on reader pages only, and the
+font files download only when the option is on.
+
+Three places set that attribute, and the third is easy to miss:
+
+1. An inline `<head>` script in `Reader.astro`, so the first paint already uses the saved font, plus
+   a preload for the regular face.
+2. `reading-font-toggle.ts` when the reader presses a toggle. It holds the block being read in place
+   while the text reflows, and dispatches `atlas:reading-font-change` so the read-along's sentence
+   underline (`word-highlight.ts`) is measured again.
+3. `reading-font-toggle.ts` on `astro:after-swap`. Astro's client-side navigation replaces **every**
+   attribute on `<html>` with the incoming page's (`swapRootAttributes`), and identical inline head
+   scripts do not run again, so anything stored on `<html>` must be re-applied after each swap.
+
 ### Search - Algolia + DocSearch
 
 `src/components/AlgoliaSearch.astro` and `DocSearchProvider.astro` import the public app ID + search key from `astro:env/client` (not from `import.meta.env` - the two are different env systems in Astro). The schema in `astro.config.mjs` declares `default:` values for both, so the search UI works without a `.env`.
@@ -496,9 +515,9 @@ Default `pnpm test`: 181 tests across 18 files, ~7s, no network, no build (vites
 | Search                   | `algolia.test.ts` (6)                                                                                                                                                             | Record extraction from textbooks                                                       |
 | Audio resolution         | `section-audio.test.ts` (11), `chapter-timing.test.ts` (8)                                                                                                                        | Source resolution + timing table shape                                                 |
 | Data access & text utils | `textbooks.test.ts` (11), `sentences.test.ts` (5)                                                                                                                                 | Collection access, sentence splitting                                                  |
-| Browser runtime          | `word-align.test.ts` (17), `follow-scroll.test.ts` (14)                                                                                                                           | Reader-page helpers                                                                    |
+| Browser runtime          | `word-align.test.ts` (17), `follow-scroll.test.ts` (14), `reading-font.test.ts` (9)                                                                                               | Reader-page helpers                                                                    |
 | End-to-end               | `tests/smoke/contributor-build.smoke.test.ts` (1, opt-in)                                                                                                                         | `pnpm build` produces real chapter HTML with prose and search wiring                   |
-| Accessibility            | `tests/a11y/a11y.test.ts` (opt-in)                                                                                                                                                | Against `baseline.json`                                                                |
+| Accessibility            | `tests/a11y/a11y.test.ts` (opt-in)                                                                                                                                                | Against `baseline.json`; the OpenDyslexic toggle end to end                            |
 
 The counts above are point-in-time; treat the shape (what each layer asserts) as the stable claim and `pnpm test` output as the live number. Opt-in `pnpm test:smoke` spawns `pnpm build`, ~33s.
 

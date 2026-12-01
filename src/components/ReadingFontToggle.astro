@@ -1,0 +1,34 @@
+---
+/**
+ * Switches the reader's text to OpenDyslexic and back.
+ *
+ * Reader.astro renders one in the desktop navbar and one in the mobile bottom
+ * bar. src/lib/reading-font-toggle.ts handles every copy and keeps their
+ * `aria-pressed` in step; global.css draws the pressed look from the attribute
+ * on <html>, so the button already looks right in the first paint.
+ *
+ * The accessible name is "OpenDyslexic font" at every size. The visible label
+ * is the start of it, so a reader using voice control can say what they see.
+ */
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  class?: string;
+  /** Classes for the visible font name. Defaults to screen-reader only, an icon button. */
+  labelClass?: string;
+  iconClass?: string;
+}
+
+const { class: className, labelClass = 'sr-only', iconClass = 'size-5' } = Astro.props;
+---
+
+<button
+  type="button"
+  data-reading-font-toggle
+  aria-pressed="false"
+  title="OpenDyslexic font"
+  class:list={['cursor-pointer transition-colors', className]}
+>
+  <Icon name="tabler:letter-case" class:list={['shrink-0', iconClass]} aria-hidden="true" />
+  <span class={labelClass}>OpenDyslexic</span><span class="sr-only"> font</span>
+</button>
