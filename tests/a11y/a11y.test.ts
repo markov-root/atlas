@@ -280,6 +280,14 @@ describe('axe-core accessibility scan', () => {
             await page.evaluate(() => document.documentElement.getAttribute('data-reading-font')),
           ).toBe('dyslexic');
           expect(await pressedStates()).toEqual(['true', 'true']);
+          // The same swap used to drop the `js` class, hiding everything marked
+          // `.if-js`: the section feedback widget vanished after one link.
+          expect(
+            await page.evaluate(
+              () => !!document.querySelector<HTMLElement>('[data-feedback-section]')?.offsetParent,
+            ),
+            'the feedback widget is still shown after a client-side navigation',
+          ).toBe(true);
 
           await toggle.click();
           await page.waitForFunction(

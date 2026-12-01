@@ -181,6 +181,14 @@ document.addEventListener('astro:after-swap', () => {
   window.scrollTo(0, 0)
 })
 
+// Astro's client-side navigation replaces every attribute on <html> with the
+// incoming page's, and the inline <head> script that adds `js` does not run
+// again. Without this, everything marked `.if-js` (the section feedback
+// widget) vanished after the first link the reader followed.
+document.addEventListener('astro:after-swap', () => {
+  document.documentElement.classList.add('js')
+})
+
 // --- Audio Player (delegated to audio-player.ts) ---
 
 audioPlayer.setup()
