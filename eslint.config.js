@@ -19,6 +19,9 @@ export default [
       'dist/**',
       '.astro/**',
       '.cache/**',
+      // Agent worktrees live here (gitignored): whole second checkouts, with
+      // their own dist/ and .astro/, that are not this checkout's code.
+      '.claude/**',
       'src/assets/uc/**',
       'public/uc/**',
       '**/*.snap',
